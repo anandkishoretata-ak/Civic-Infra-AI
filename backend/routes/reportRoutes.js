@@ -3,15 +3,19 @@ import express from "express";
 
 import {
   createReport,
-  getReports
+  getReports,
+  updateReportStatus
 } from "../controllers/reportController.js";
 
 const router = express.Router();
 
-// Submit a new report
+// Create report
 router.post("/", createReport);
 
 // Get all reports
 router.get("/", getReports);
+
+// Update report status
+router.put("/:id/status", updateReportStatus);
 
 export default router;
