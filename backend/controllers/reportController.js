@@ -42,16 +42,79 @@ export const createReport = async (req, res) => {
 };
 
 
-// 2. Get all infrastructure reports
+// 2. Get reports with pagination, search and filters
 export const getReports = async (req, res) => {
   try {
-    const reports = await Report.find().sort({
-      createdAt: -1
-    });
+    let {
+      page = 1,
+      limit = 5,
+      search = "",
+      category,
+      status
+    } = req.query;
+
+    page = Math.max(1, parseInt(page) || 1);
+    limit = Math.min(100, Math.max(1, parseInt(limit) || 5));
+
+    const filter = {};
+
+    // Search by title or description
+    if (search.trim()) {
+      const safeSearch = search.trim().replace(
+        /[.*+?^${}()|[\]\\]/g,
+        "\\$&"
+      );
+
+      filter.$or = [
+        {
+          title: {
+            $regex: safeSearch,
+            $options: "i"
+          }
+        },
+        {
+          description: {
+            $regex: safeSearch,
+            $options: "i"
+          }
+        }
+      ];
+    }
+
+    // Filter by category
+    if (category) {
+      filter.category = category;
+    }
+
+    // Filter by status
+    if (status) {
+      filter.status = status;
+    }
+
+    const skip = (page - 1) * limit;
+
+    const [reports, totalReports] = await Promise.all([
+      Report.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit),
+
+      Report.countDocuments(filter)
+    ]);
 
     res.status(200).json({
       success: true,
-      count: reports.length,
+      pagination: {
+        currentPage: page,
+        totalPages: Math.ceil(totalReports / limit),
+        totalReports,
+        limit
+      },
+      filters: {
+        search,
+        category: category || "All",
+        status: status || "All"
+      },
       reports
     });
 
@@ -103,6 +166,53 @@ export const updateReportStatus = async (req, res) => {
       success: true,
       message: "Report status updated successfully",
       report
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+};
+
+
+// 4. Get dashboard statistics
+export const getDashboardStats = async (req, res) => {
+  try {
+    const [
+      totalReports,
+      pendingReports,
+      inProgressReports,
+      resolvedReports,
+      categoryStats
+    ] = await Promise.all([
+      Report.countDocuments(),
+      Report.countDocuments({ status: "Pending" }),
+      Report.countDocuments({ status: "In Progress" }),
+      Report.countDocuments({ status: "Resolved" }),
+      Report.aggregate([
+        {
+          $group: {
+            _id: "$category",
+            count: { $sum: 1 }
+          }
+        },
+        {
+          $sort: { count: -1 }
+        }
+      ])
+    ]);
+
+    res.status(200).json({
+      success: true,
+      statistics: {
+        totalReports,
+        pendingReports,
+        inProgressReports,
+        resolvedReports,
+        categoryStats
+      }
     });
 
   } catch (error) {
