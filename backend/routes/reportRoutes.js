@@ -8,18 +8,41 @@ import {
   getDashboardStats
 } from "../controllers/reportController.js";
 
+import { protect } from "../middleware/authMiddleware.js";
+import { authorizeRoles } from "../middleware/roleMiddleware.js";
+
 const router = express.Router();
 
-// Dashboard statistics
-router.get("/stats", getDashboardStats);
+// Dashboard statistics: Officers and Admins only
+router.get(
+  "/stats",
+  protect,
+  authorizeRoles("Officer", "Admin"),
+  getDashboardStats
+);
 
-// Create report
-router.post("/", createReport);
+// Create report: Logged-in Citizens only
+router.post(
+  "/",
+  protect,
+  authorizeRoles("Citizen"),
+  createReport
+);
 
-// Get all reports
-router.get("/", getReports);
+// View reports: Logged-in users
+router.get(
+  "/",
+  protect,
+  authorizeRoles("Citizen", "Officer", "Admin"),
+  getReports
+);
 
-// Update report status
-router.put("/:id/status", updateReportStatus);
+// Update report status: Officers and Admins only
+router.put(
+  "/:id/status",
+  protect,
+  authorizeRoles("Officer", "Admin"),
+  updateReportStatus
+);
 
 export default router;
