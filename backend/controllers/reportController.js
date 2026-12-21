@@ -19,7 +19,9 @@ export const createReport = async (req, res) => {
       });
     }
 
+    // Automatically connect report with logged-in citizen
     const report = await Report.create({
+      user: req.user._id,
       title,
       description,
       category,
@@ -58,7 +60,6 @@ export const getReports = async (req, res) => {
 
     const filter = {};
 
-    // Search by title or description
     if (search.trim()) {
       const safeSearch = search.trim().replace(
         /[.*+?^${}()|[\]\\]/g,
@@ -66,29 +67,22 @@ export const getReports = async (req, res) => {
       );
 
       filter.$or = [
-        {
-          title: {
-            $regex: safeSearch,
-            $options: "i"
-          }
-        },
-        {
-          description: {
-            $regex: safeSearch,
-            $options: "i"
-          }
-        }
+        { title: { $regex: safeSearch, $options: "i" } },
+        { description: { $regex: safeSearch, $options: "i" } }
       ];
     }
 
-    // Filter by category
     if (category) {
       filter.category = category;
     }
 
-    // Filter by status
     if (status) {
       filter.status = status;
+    }
+
+    // Citizens can only see their own reports
+    if (req.user.role === "Citizen") {
+      filter.user = req.user._id;
     }
 
     const skip = (page - 1) * limit;
@@ -213,6 +207,28 @@ export const getDashboardStats = async (req, res) => {
         resolvedReports,
         categoryStats
       }
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+};
+
+
+// 5. Get logged-in citizen's own reports
+export const getMyReports = async (req, res) => {
+  try {
+    const reports = await Report.find({
+      user: req.user._id
+    }).sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      count: reports.length,
+      reports
     });
 
   } catch (error) {
