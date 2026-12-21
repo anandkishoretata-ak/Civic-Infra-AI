@@ -5,7 +5,8 @@ import {
   createReport,
   getReports,
   updateReportStatus,
-  getDashboardStats
+  getDashboardStats,
+  getMyReports
 } from "../controllers/reportController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
@@ -43,6 +44,14 @@ router.put(
   protect,
   authorizeRoles("Officer", "Admin"),
   updateReportStatus
+);
+
+// Get logged-in citizen's own reports
+router.get(
+  "/my-reports",
+  protect,
+  authorizeRoles("Citizen"),
+  getMyReports
 );
 
 export default router;
