@@ -3,6 +3,13 @@ import mongoose from "mongoose";
 
 const reportSchema = new mongoose.Schema(
   {
+    // Citizen who submitted this report
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true
+    },
+
     title: {
       type: String,
       required: true,
@@ -55,9 +62,7 @@ const reportSchema = new mongoose.Schema(
       default: "Medium"
     }
   },
-  {
-    timestamps: true
-  }
+  { timestamps: true }
 );
 
 const Report = mongoose.model("Report", reportSchema);
