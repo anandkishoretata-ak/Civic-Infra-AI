@@ -39,7 +39,7 @@ function Login() {
         JSON.stringify(response.data.user)
       );
 
-      navigate("/");//dashboard
+      navigate("/dashboard");
     } catch (error) {
       setMessage(
         error.response?.data?.message || "Login failed. Try again."
