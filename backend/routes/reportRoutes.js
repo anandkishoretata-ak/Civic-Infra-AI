@@ -11,6 +11,7 @@ import {
 
 import { protect } from "../middleware/authMiddleware.js";
 import { authorizeRoles } from "../middleware/roleMiddleware.js";
+import upload from "../middleware/uploadMiddleware.js";
 
 const router = express.Router();
 
@@ -22,11 +23,12 @@ router.get(
   getDashboardStats
 );
 
-// Create report: Logged-in Citizens only
+// Create report with optional image upload
 router.post(
   "/",
   protect,
   authorizeRoles("Citizen"),
+  upload.single("image"),
   createReport
 );
 
