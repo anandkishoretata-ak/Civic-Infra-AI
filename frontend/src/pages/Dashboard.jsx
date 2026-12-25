@@ -9,8 +9,10 @@ import {
   FaClock,
   FaCheckCircle,
   FaSignOutAlt,
-  FaUserCircle
+  FaUserCircle,
+  FaPlusCircle
 } from "react-icons/fa";
+
 import "./Dashboard.css";
 
 function Dashboard() {
@@ -85,6 +87,11 @@ function Dashboard() {
           <Link to="/my-reports">
             <FaClipboardList /> My Reports
           </Link>
+
+          <Link to="/submit-report">
+            <FaPlusCircle /> Submit Report
+          </Link>
+
         </nav>
 
         <button className="logout-btn" onClick={handleLogout}>
