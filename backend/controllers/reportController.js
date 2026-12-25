@@ -1,16 +1,10 @@
 
 import Report from "../models/Report.js";
 
-// 1. Create a new infrastructure report
+// 1. Create a new infrastructure report with optional image
 export const createReport = async (req, res) => {
   try {
-    const {
-      title,
-      description,
-      category,
-      imageUrl,
-      location
-    } = req.body;
+    const { title, description, category } = req.body;
 
     if (!title || !description || !category) {
       return res.status(400).json({
@@ -19,24 +13,41 @@ export const createReport = async (req, res) => {
       });
     }
 
-    // Automatically connect report with logged-in citizen
+    // Support different location field formats
+    const address =
+      req.body["location[address]"] ||
+      req.body["location.address"] ||
+      req.body.address ||
+      (typeof req.body.location === "object"
+        ? req.body.location?.address
+        : "") ||
+      "";
+
+    // Get uploaded image path
+    const imageUrl = req.file
+      ? `/uploads/${req.file.filename}`
+      : "";
+
+    // Save report in MongoDB
     const report = await Report.create({
       user: req.user._id,
       title,
       description,
       category,
       imageUrl,
-      location
+      location: {
+        address
+      }
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Report submitted successfully",
       report
     });
 
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message
     });
