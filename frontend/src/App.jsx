@@ -7,6 +7,7 @@ import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
 import MyReports from "./pages/MyReports";
 import SubmitReport from "./pages/SubmitReport";
+import AdminDashboard from "./pages/AdminDashboard";
 
 
 function App() {
@@ -18,6 +19,7 @@ function App() {
       <Route path="/dashboard" element={<Dashboard />} />
       <Route path="/my-reports" element={<MyReports />} />
       <Route path="/submit-report" element={<SubmitReport />} />
+      <Route path="/admin-dashboard" element={<AdminDashboard />} />
     </Routes>
   );
 }
