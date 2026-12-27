@@ -1,15 +1,51 @@
 
+import mongoose from "mongoose";
 import Report from "../models/Report.js";
 
-// 1. Create a new infrastructure report with optional image
+const ALLOWED_CATEGORIES = [
+  "Pothole",
+  "Drainage",
+  "Garbage",
+  "Streetlight",
+  "Water Pipeline",
+  "Other"
+];
+
+const ALLOWED_STATUSES = [
+  "Pending",
+  "In Progress",
+  "Resolved"
+];
+
+const sendServerError = (res, error, message) => {
+  console.error(message, error);
+
+  return res.status(500).json({
+    success: false,
+    message
+  });
+};
+
+// 1. Create a new infrastructure report
 export const createReport = async (req, res) => {
   try {
-    const { title, description, category } = req.body;
+    const title = req.body.title?.trim();
+    const description = req.body.description?.trim();
+    const category = req.body.category?.trim();
 
+    // Required field validation
     if (!title || !description || !category) {
       return res.status(400).json({
         success: false,
-        message: "Title, description and category are required"
+        message: "Title, description and category are required."
+      });
+    }
+
+    // Category validation
+    if (!ALLOWED_CATEGORIES.includes(category)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid category. Please select a valid category."
       });
     }
 
@@ -23,12 +59,10 @@ export const createReport = async (req, res) => {
         : "") ||
       "";
 
-    // Get uploaded image path
     const imageUrl = req.file
       ? `/uploads/${req.file.filename}`
       : "";
 
-    // Save report in MongoDB
     const report = await Report.create({
       user: req.user._id,
       title,
@@ -36,21 +70,29 @@ export const createReport = async (req, res) => {
       category,
       imageUrl,
       location: {
-        address
+        address: typeof address === "string" ? address.trim() : ""
       }
     });
 
     return res.status(201).json({
       success: true,
-      message: "Report submitted successfully",
+      message: "Report submitted successfully.",
       report
     });
 
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    if (error.name === "ValidationError") {
+      return res.status(400).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    return sendServerError(
+      res,
+      error,
+      "Unable to create report."
+    );
   }
 };
 
@@ -59,27 +101,84 @@ export const createReport = async (req, res) => {
 export const getReports = async (req, res) => {
   try {
     let {
-      page = 1,
-      limit = 5,
+      page = "1",
+      limit = "5",
       search = "",
       category,
       status
     } = req.query;
 
-    page = Math.max(1, parseInt(page) || 1);
-    limit = Math.min(100, Math.max(1, parseInt(limit) || 5));
+    // Pagination validation
+    page = Number.parseInt(page, 10);
+    limit = Number.parseInt(limit, 10);
+
+    if (!Number.isInteger(page) || page < 1) {
+      return res.status(400).json({
+        success: false,
+        message: "Page must be a positive integer."
+      });
+    }
+
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Limit must be between 1 and 100."
+      });
+    }
+
+    // Search validation
+    if (typeof search !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Search must be a string."
+      });
+    }
+
+    search = search.trim();
+
+    // Category validation
+    if (
+      category &&
+      !ALLOWED_CATEGORIES.includes(category)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid category filter."
+      });
+    }
+
+    // Status validation
+    if (
+      status &&
+      !ALLOWED_STATUSES.includes(status)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid status filter."
+      });
+    }
 
     const filter = {};
 
-    if (search.trim()) {
-      const safeSearch = search.trim().replace(
+    if (search) {
+      const safeSearch = search.replace(
         /[.*+?^${}()|[\]\\]/g,
         "\\$&"
       );
 
       filter.$or = [
-        { title: { $regex: safeSearch, $options: "i" } },
-        { description: { $regex: safeSearch, $options: "i" } }
+        {
+          title: {
+            $regex: safeSearch,
+            $options: "i"
+          }
+        },
+        {
+          description: {
+            $regex: safeSearch,
+            $options: "i"
+          }
+        }
       ];
     }
 
@@ -91,7 +190,7 @@ export const getReports = async (req, res) => {
       filter.status = status;
     }
 
-    // Citizens can only see their own reports
+    // Citizens can only view their own reports
     if (req.user.role === "Citizen") {
       filter.user = req.user._id;
     }
@@ -107,7 +206,7 @@ export const getReports = async (req, res) => {
       Report.countDocuments(filter)
     ]);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       pagination: {
         currentPage: page,
@@ -124,10 +223,11 @@ export const getReports = async (req, res) => {
     });
 
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return sendServerError(
+      res,
+      error,
+      "Unable to retrieve reports."
+    );
   }
 };
 
@@ -136,18 +236,21 @@ export const getReports = async (req, res) => {
 export const updateReportStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status } = req.body;
+    const status = req.body.status?.trim();
 
-    const allowedStatuses = [
-      "Pending",
-      "In Progress",
-      "Resolved"
-    ];
-
-    if (!allowedStatuses.includes(status)) {
+    // MongoDB ID validation
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid status"
+        message: "Invalid report ID."
+      });
+    }
+
+    // Status validation
+    if (!ALLOWED_STATUSES.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid status. Choose Pending, In Progress or Resolved."
       });
     }
 
@@ -163,21 +266,29 @@ export const updateReportStatus = async (req, res) => {
     if (!report) {
       return res.status(404).json({
         success: false,
-        message: "Report not found"
+        message: "Report not found."
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      message: "Report status updated successfully",
+      message: "Report status updated successfully.",
       report
     });
 
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    if (error.name === "ValidationError") {
+      return res.status(400).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    return sendServerError(
+      res,
+      error,
+      "Unable to update report status."
+    );
   }
 };
 
@@ -196,6 +307,7 @@ export const getDashboardStats = async (req, res) => {
       Report.countDocuments({ status: "Pending" }),
       Report.countDocuments({ status: "In Progress" }),
       Report.countDocuments({ status: "Resolved" }),
+
       Report.aggregate([
         {
           $group: {
@@ -209,7 +321,7 @@ export const getDashboardStats = async (req, res) => {
       ])
     ]);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       statistics: {
         totalReports,
@@ -221,10 +333,11 @@ export const getDashboardStats = async (req, res) => {
     });
 
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return sendServerError(
+      res,
+      error,
+      "Unable to retrieve dashboard statistics."
+    );
   }
 };
 
@@ -236,16 +349,17 @@ export const getMyReports = async (req, res) => {
       user: req.user._id
     }).sort({ createdAt: -1 });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       count: reports.length,
       reports
     });
 
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return sendServerError(
+      res,
+      error,
+      "Unable to retrieve your reports."
+    );
   }
 };
