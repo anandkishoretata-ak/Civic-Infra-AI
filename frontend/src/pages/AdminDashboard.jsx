@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import {
@@ -7,52 +7,86 @@ import {
   FaClipboardList,
   FaSearch,
   FaSignOutAlt,
-  FaSync
+  FaSync,
+  FaFileAlt,
+  FaClock,
+  FaSpinner,
+  FaCheckCircle
 } from "react-icons/fa";
 import "./AdminDashboard.css";
+
+const API_URL = "http://localhost:5000/api";
+
+const EMPTY_STATISTICS = {
+  totalReports: 0,
+  pendingReports: 0,
+  inProgressReports: 0,
+  resolvedReports: 0,
+  categoryStats: []
+};
 
 function AdminDashboard() {
   const navigate = useNavigate();
 
   const [reports, setReports] = useState([]);
+  const [statistics, setStatistics] = useState(EMPTY_STATISTICS);
+
   const [loading, setLoading] = useState(true);
+  const [statsLoading, setStatsLoading] = useState(true);
   const [error, setError] = useState("");
+
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
 
+  // Read localStorage values without creating a new user object
+  // on every React render.
   const token = localStorage.getItem("token");
-  const user = JSON.parse(localStorage.getItem("user") || "null");
 
-  const fetchReports = async () => {
+  const user = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem("user") || "null");
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const authHeaders = {
+    Authorization: `Bearer ${token}`
+  };
+
+  const checkAccess = useCallback(() => {
     if (!token || !user) {
       navigate("/login");
-      return;
+      return false;
     }
 
     if (!["Admin", "Officer"].includes(user.role)) {
       setError("Access denied. Admin or Officer access is required.");
       setLoading(false);
-      return;
+      setStatsLoading(false);
+      return false;
     }
+
+    return true;
+  }, [token, user, navigate]);
+
+  // Fetch reports whenever search or filters change.
+  const fetchReports = useCallback(async () => {
+    if (!checkAccess()) return;
 
     try {
       setLoading(true);
       setError("");
 
-      const response = await axios.get(
-        "http://localhost:5000/api/reports",
-        {
-          headers: {
-            Authorization: `Bearer ${token}`
-          },
-          params: {
-            search,
-            category,
-            status
-          }
+      const response = await axios.get(`${API_URL}/reports`, {
+        headers: authHeaders,
+        params: {
+          search: search.trim(),
+          category,
+          status
         }
-      );
+      });
 
       setReports(response.data.reports || []);
     } catch (err) {
@@ -62,25 +96,62 @@ function AdminDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [checkAccess, search, category, status, token]);
+
+  // Fetch statistics independently of report filters.
+  const fetchStatistics = useCallback(async () => {
+    if (!checkAccess()) return;
+
+    try {
+      setStatsLoading(true);
+
+      const response = await axios.get(`${API_URL}/reports/stats`, {
+        headers: authHeaders
+      });
+
+      setStatistics({
+        ...EMPTY_STATISTICS,
+        ...(response.data.statistics || {})
+      });
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+        "Unable to load dashboard statistics."
+      );
+    } finally {
+      setStatsLoading(false);
+    }
+  }, [checkAccess, token]);
 
   useEffect(() => {
     fetchReports();
-  }, [search, category, status]);
+  }, [fetchReports]);
 
+  useEffect(() => {
+    fetchStatistics();
+  }, [fetchStatistics]);
+
+  // Refresh both reports and statistics.
+  const handleRefresh = async () => {
+    await Promise.all([
+      fetchReports(),
+      fetchStatistics()
+    ]);
+  };
+
+  // Update report status.
   const handleStatusChange = async (reportId, newStatus) => {
     try {
       await axios.put(
-        `http://localhost:5000/api/reports/${reportId}/status`,
+        `${API_URL}/reports/${reportId}/status`,
         { status: newStatus },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        }
+        { headers: authHeaders }
       );
 
-      fetchReports();
+      await Promise.all([
+        fetchReports(),
+        fetchStatistics()
+      ]);
     } catch (err) {
       alert(
         err.response?.data?.message || "Status update failed."
@@ -94,11 +165,35 @@ function AdminDashboard() {
     navigate("/login");
   };
 
+  const statusData = [
+    {
+      label: "Pending",
+      count: statistics.pendingReports,
+      color: "#f59e0b"
+    },
+    {
+      label: "In Progress",
+      count: statistics.inProgressReports,
+      color: "#3b82f6"
+    },
+    {
+      label: "Resolved",
+      count: statistics.resolvedReports,
+      color: "#16a34a"
+    }
+  ];
+
+  const total = statistics.totalReports || 0;
+
   return (
     <div className="admin-layout">
       <aside className="admin-sidebar">
         <h2>CivicInfra AI</h2>
         <p className="admin-label">ADMIN PANEL</p>
+
+        <Link to="/admin-dashboard">
+          <FaHome /> Admin Dashboard
+        </Link>
 
         <Link to="/dashboard">
           <FaHome /> Citizen Dashboard
@@ -116,15 +211,127 @@ function AdminDashboard() {
       <main className="admin-main">
         <header className="admin-header">
           <div>
-            <h1>Report Management</h1>
-            <p>Monitor and manage public infrastructure complaints.</p>
+            <h1>Admin Dashboard</h1>
+            <p>
+              Monitor statistics and manage public infrastructure reports.
+            </p>
           </div>
 
-          <button className="refresh-btn" onClick={fetchReports}>
+          <button className="refresh-btn" onClick={handleRefresh}>
             <FaSync /> Refresh
           </button>
         </header>
 
+        {error && <p className="admin-error">{error}</p>}
+
+        {/* Statistics Cards */}
+        <section className="stats-grid">
+          <div className="stat-card total-card">
+            <div className="stat-icon"><FaFileAlt /></div>
+            <div>
+              <p>Total Reports</p>
+              <h2>{statsLoading ? "..." : statistics.totalReports}</h2>
+            </div>
+          </div>
+
+          <div className="stat-card pending-card">
+            <div className="stat-icon"><FaClock /></div>
+            <div>
+              <p>Pending Reports</p>
+              <h2>{statsLoading ? "..." : statistics.pendingReports}</h2>
+            </div>
+          </div>
+
+          <div className="stat-card progress-card">
+            <div className="stat-icon"><FaSpinner /></div>
+            <div>
+              <p>In Progress</p>
+              <h2>{statsLoading ? "..." : statistics.inProgressReports}</h2>
+            </div>
+          </div>
+
+          <div className="stat-card resolved-card">
+            <div className="stat-icon"><FaCheckCircle /></div>
+            <div>
+              <p>Resolved Reports</p>
+              <h2>{statsLoading ? "..." : statistics.resolvedReports}</h2>
+            </div>
+          </div>
+        </section>
+
+        {/* Dashboard Charts */}
+        <section className="charts-grid">
+          <div className="chart-card">
+            <h2>Reports by Status</h2>
+
+            {statsLoading ? (
+              <p>Loading statistics...</p>
+            ) : (
+              <div className="status-chart">
+                {statusData.map((item) => {
+                  const percentage = total
+                    ? (item.count / total) * 100
+                    : 0;
+
+                  return (
+                    <div className="chart-row" key={item.label}>
+                      <div className="chart-label">
+                        <span>{item.label}</span>
+                        <strong>{item.count}</strong>
+                      </div>
+
+                      <div className="chart-track">
+                        <div
+                          className="chart-fill"
+                          style={{
+                            width: `${percentage}%`,
+                            backgroundColor: item.color
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="chart-card">
+            <h2>Reports by Category</h2>
+
+            {statsLoading ? (
+              <p>Loading statistics...</p>
+            ) : statistics.categoryStats.length === 0 ? (
+              <p>No category data available.</p>
+            ) : (
+              <div className="category-chart">
+                {statistics.categoryStats.map((item) => {
+                  const percentage = total
+                    ? (item.count / total) * 100
+                    : 0;
+
+                  return (
+                    <div className="chart-row" key={item._id}>
+                      <div className="chart-label">
+                        <span>{item._id}</span>
+                        <strong>{item.count}</strong>
+                      </div>
+
+                      <div className="chart-track">
+                        <div
+                          className="chart-fill category-fill"
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Search and Filters */}
         <section className="admin-filters">
           <div className="admin-search">
             <FaSearch />
@@ -160,8 +367,7 @@ function AdminDashboard() {
           </select>
         </section>
 
-        {error && <p className="admin-error">{error}</p>}
-
+        {/* Reports Table */}
         <section className="admin-table-card">
           <h2>Citizen Reports ({reports.length})</h2>
 
@@ -189,6 +395,7 @@ function AdminDashboard() {
                       <td>
                         <strong>{report.title}</strong>
                         <small>{report.description}</small>
+
                         {report.imageUrl && (
                           <a
                             href={`http://localhost:5000${report.imageUrl}`}
@@ -201,7 +408,11 @@ function AdminDashboard() {
                       </td>
 
                       <td>{report.category}</td>
-                      <td>{report.location?.address || "Not provided"}</td>
+
+                      <td>
+                        {report.location?.address || "Not provided"}
+                      </td>
+
                       <td>{report.priority}</td>
                       <td>{report.status}</td>
 
@@ -209,7 +420,10 @@ function AdminDashboard() {
                         <select
                           value={report.status}
                           onChange={(e) =>
-                            handleStatusChange(report._id, e.target.value)
+                            handleStatusChange(
+                              report._id,
+                              e.target.value
+                            )
                           }
                         >
                           <option value="Pending">Pending</option>
