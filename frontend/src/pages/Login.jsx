@@ -33,16 +33,28 @@ function Login() {
         formData
       );
 
-      localStorage.setItem("token", response.data.token);
-      localStorage.setItem(
-        "user",
-        JSON.stringify(response.data.user)
-      );
+      const { token, user } = response.data;
 
-      navigate("/dashboard");
+      if (!token || !user) {
+        throw new Error("Invalid login response from server.");
+      }
+
+      // Save fresh login credentials
+      localStorage.setItem("token", token);
+      localStorage.setItem("user", JSON.stringify(user));
+
+      // Redirect according to user role
+      if (user.role === "Admin" || user.role === "Officer") {
+        navigate("/admin-dashboard", { replace: true });
+      } else {
+        navigate("/dashboard", { replace: true });
+      }
+
     } catch (error) {
       setMessage(
-        error.response?.data?.message || "Login failed. Try again."
+        error.response?.data?.message ||
+        error.message ||
+        "Login failed. Try again."
       );
     } finally {
       setLoading(false);
@@ -55,7 +67,9 @@ function Login() {
         <h1>Welcome Back</h1>
         <p>Login to your CivicInfra AI account</p>
 
-        {message && <div className="error-message">{message}</div>}
+        {message && (
+          <div className="error-message">{message}</div>
+        )}
 
         <label>Email Address</label>
         <input
@@ -82,10 +96,13 @@ function Login() {
         </button>
 
         <p className="auth-footer">
-          Don't have an account? <Link to="/register">Register</Link>
+          Don't have an account?{" "}
+          <Link to="/register">Register</Link>
         </p>
 
-        <Link to="/" className="back-home">Back to Home</Link>
+        <Link to="/" className="back-home">
+          Back to Home
+        </Link>
       </form>
     </div>
   );
