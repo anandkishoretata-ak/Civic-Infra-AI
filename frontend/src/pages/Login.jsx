@@ -1,18 +1,22 @@
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import "./Auth.css";
 
 function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [formData, setFormData] = useState({
     email: "",
     password: ""
   });
 
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(
+    location.state?.successMessage || ""
+  );
+
   const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
@@ -20,41 +24,61 @@ function Login() {
       ...formData,
       [e.target.name]: e.target.value
     });
+
+    setMessage("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setMessage("");
+
+    const email = formData.email.trim().toLowerCase();
+    const password = formData.password;
+
+    if (!email || !password) {
+      setMessage("Email and password are required.");
+      return;
+    }
+
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailPattern.test(email)) {
+      setMessage("Please enter a valid email address.");
+      return;
+    }
+
     setLoading(true);
 
     try {
       const response = await axios.post(
         "http://localhost:5000/api/auth/login",
-        formData
+        { email, password }
       );
 
       const { token, user } = response.data;
 
-      if (!token || !user) {
+      if (!token || !user || !user.role) {
         throw new Error("Invalid login response from server.");
       }
 
-      // Save fresh login credentials
       localStorage.setItem("token", token);
       localStorage.setItem("user", JSON.stringify(user));
 
-      // Redirect according to user role
       if (user.role === "Admin" || user.role === "Officer") {
         navigate("/admin-dashboard", { replace: true });
-      } else {
+      } else if (user.role === "Citizen") {
         navigate("/dashboard", { replace: true });
+      } else {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        setMessage("Your account has an unsupported role.");
       }
 
     } catch (error) {
       setMessage(
         error.response?.data?.message ||
         error.message ||
-        "Login failed. Try again."
+        "Login failed. Please try again."
       );
     } finally {
       setLoading(false);
@@ -68,7 +92,9 @@ function Login() {
         <p>Login to your CivicInfra AI account</p>
 
         {message && (
-          <div className="error-message">{message}</div>
+          <div className="error-message" role="alert">
+            {message}
+          </div>
         )}
 
         <label>Email Address</label>
@@ -78,6 +104,7 @@ function Login() {
           placeholder="Enter your email"
           value={formData.email}
           onChange={handleChange}
+          autoComplete="email"
           required
         />
 
@@ -88,6 +115,7 @@ function Login() {
           placeholder="Enter your password"
           value={formData.password}
           onChange={handleChange}
+          autoComplete="current-password"
           required
         />
 
