@@ -15,17 +15,42 @@ export const registerUser = async (req, res) => {
       });
     }
 
-    // Validate password length
-    if (password.length < 6) {
+    // Validate name
+    if (name.trim().length < 2) {
       return res.status(400).json({
         success: false,
-        message: "Password must contain at least 6 characters"
+        message: "Name must contain at least 2 characters"
+      });
+    }
+
+    // Validate email
+    const normalizedEmail = email.trim().toLowerCase();
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailPattern.test(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address"
+      });
+    }
+
+    // Strong password validation:
+    // At least 4 letters, 1 number, 1 special character,
+    // and at least 6 characters overall.
+    const passwordPattern =
+      /^(?=(?:.*[A-Za-z]){4,})(?=.*\d)(?=.*[^A-Za-z0-9]).{6,}$/;
+
+    if (!passwordPattern.test(password)) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Password must contain at least 4 letters, 1 number, 1 special character and 6 characters overall."
       });
     }
 
     // Check existing user
     const existingUser = await User.findOne({
-      email: email.toLowerCase().trim()
+      email: normalizedEmail
     });
 
     if (existingUser) {
@@ -37,13 +62,13 @@ export const registerUser = async (req, res) => {
 
     // Create user with Citizen role
     const user = await User.create({
-      name,
-      email,
+      name: name.trim(),
+      email: normalizedEmail,
       password,
       role: "Citizen"
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "User registered successfully",
       user: {
@@ -55,9 +80,11 @@ export const registerUser = async (req, res) => {
     });
 
   } catch (error) {
-    res.status(500).json({
+    console.error("Registration error:", error);
+
+    return res.status(500).json({
       success: false,
-      message: error.message
+      message: "Registration failed. Please try again."
     });
   }
 };
@@ -78,7 +105,7 @@ export const loginUser = async (req, res) => {
 
     // Find user
     const user = await User.findOne({
-      email: email.toLowerCase().trim()
+      email: email.trim().toLowerCase()
     });
 
     if (!user) {
@@ -115,7 +142,7 @@ export const loginUser = async (req, res) => {
       }
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Login successful",
       token,
@@ -128,9 +155,11 @@ export const loginUser = async (req, res) => {
     });
 
   } catch (error) {
-    res.status(500).json({
+    console.error("Login error:", error);
+
+    return res.status(500).json({
       success: false,
-      message: error.message
+      message: "Login failed. Please try again."
     });
   }
 };
