@@ -1,7 +1,14 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState
+} from "react";
+
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
+
 import {
   FaHome,
   FaClipboardList,
@@ -11,8 +18,10 @@ import {
   FaFileAlt,
   FaClock,
   FaSpinner,
-  FaCheckCircle
+  FaCheckCircle,
+  FaTimes
 } from "react-icons/fa";
+
 import "./AdminDashboard.css";
 
 const API_URL = "http://localhost:5000/api";
@@ -36,11 +45,11 @@ function AdminDashboard() {
   const [error, setError] = useState("");
 
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
 
-  // Read localStorage values without creating a new user object
-  // on every React render.
   const token = localStorage.getItem("token");
 
   const user = useMemo(() => {
@@ -55,6 +64,16 @@ function AdminDashboard() {
     Authorization: `Bearer ${token}`
   };
 
+  // Debounced search: wait 400ms after typing.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Check user access.
   const checkAccess = useCallback(() => {
     if (!token || !user) {
       navigate("/login");
@@ -71,7 +90,7 @@ function AdminDashboard() {
     return true;
   }, [token, user, navigate]);
 
-  // Fetch reports whenever search or filters change.
+  // Fetch reports with search and filters.
   const fetchReports = useCallback(async () => {
     if (!checkAccess()) return;
 
@@ -82,7 +101,7 @@ function AdminDashboard() {
       const response = await axios.get(`${API_URL}/reports`, {
         headers: authHeaders,
         params: {
-          search: search.trim(),
+          search: debouncedSearch.trim(),
           category,
           status
         }
@@ -96,9 +115,9 @@ function AdminDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [checkAccess, search, category, status, token]);
+  }, [checkAccess, debouncedSearch, category, status, token]);
 
-  // Fetch statistics independently of report filters.
+  // Fetch dashboard statistics.
   const fetchStatistics = useCallback(async () => {
     if (!checkAccess()) return;
 
@@ -131,12 +150,20 @@ function AdminDashboard() {
     fetchStatistics();
   }, [fetchStatistics]);
 
-  // Refresh both reports and statistics.
+  // Refresh reports and statistics.
   const handleRefresh = async () => {
     await Promise.all([
       fetchReports(),
       fetchStatistics()
     ]);
+  };
+
+  // Clear all filters.
+  const handleClearFilters = () => {
+    setSearch("");
+    setDebouncedSearch("");
+    setCategory("");
+    setStatus("");
   };
 
   // Update report status.
@@ -159,6 +186,7 @@ function AdminDashboard() {
     }
   };
 
+  // Logout.
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
@@ -187,8 +215,12 @@ function AdminDashboard() {
 
   return (
     <div className="admin-layout">
+
+      {/* Sidebar */}
       <aside className="admin-sidebar">
+
         <h2>CivicInfra AI</h2>
+
         <p className="admin-label">ADMIN PANEL</p>
 
         <Link to="/admin-dashboard">
@@ -206,75 +238,120 @@ function AdminDashboard() {
         <button onClick={handleLogout}>
           <FaSignOutAlt /> Logout
         </button>
+
       </aside>
 
+      {/* Main Dashboard */}
       <main className="admin-main">
+
+        {/* Header */}
         <header className="admin-header">
+
           <div>
             <h1>Admin Dashboard</h1>
+
             <p>
               Monitor statistics and manage public infrastructure reports.
             </p>
           </div>
 
-          <button className="refresh-btn" onClick={handleRefresh}>
+          <button
+            className="refresh-btn"
+            onClick={handleRefresh}
+          >
             <FaSync /> Refresh
           </button>
+
         </header>
 
-        {error && <p className="admin-error">{error}</p>}
+        {/* Error Message */}
+        {error && (
+          <p className="admin-error">
+            {error}
+          </p>
+        )}
 
         {/* Statistics Cards */}
         <section className="stats-grid">
+
           <div className="stat-card total-card">
-            <div className="stat-icon"><FaFileAlt /></div>
+            <div className="stat-icon">
+              <FaFileAlt />
+            </div>
+
             <div>
               <p>Total Reports</p>
-              <h2>{statsLoading ? "..." : statistics.totalReports}</h2>
+              <h2>
+                {statsLoading ? "..." : statistics.totalReports}
+              </h2>
             </div>
           </div>
 
           <div className="stat-card pending-card">
-            <div className="stat-icon"><FaClock /></div>
+            <div className="stat-icon">
+              <FaClock />
+            </div>
+
             <div>
               <p>Pending Reports</p>
-              <h2>{statsLoading ? "..." : statistics.pendingReports}</h2>
+              <h2>
+                {statsLoading ? "..." : statistics.pendingReports}
+              </h2>
             </div>
           </div>
 
           <div className="stat-card progress-card">
-            <div className="stat-icon"><FaSpinner /></div>
+            <div className="stat-icon">
+              <FaSpinner />
+            </div>
+
             <div>
               <p>In Progress</p>
-              <h2>{statsLoading ? "..." : statistics.inProgressReports}</h2>
+              <h2>
+                {statsLoading ? "..." : statistics.inProgressReports}
+              </h2>
             </div>
           </div>
 
           <div className="stat-card resolved-card">
-            <div className="stat-icon"><FaCheckCircle /></div>
+            <div className="stat-icon">
+              <FaCheckCircle />
+            </div>
+
             <div>
               <p>Resolved Reports</p>
-              <h2>{statsLoading ? "..." : statistics.resolvedReports}</h2>
+              <h2>
+                {statsLoading ? "..." : statistics.resolvedReports}
+              </h2>
             </div>
           </div>
+
         </section>
 
-        {/* Dashboard Charts */}
+        {/* Charts */}
         <section className="charts-grid">
+
+          {/* Status Chart */}
           <div className="chart-card">
+
             <h2>Reports by Status</h2>
 
             {statsLoading ? (
               <p>Loading statistics...</p>
             ) : (
               <div className="status-chart">
+
                 {statusData.map((item) => {
                   const percentage = total
                     ? (item.count / total) * 100
                     : 0;
 
                   return (
-                    <div className="chart-row" key={item.label}>
+                    <div
+                      className="chart-row"
+                      key={item.label}
+                    >
+
                       <div className="chart-label">
                         <span>{item.label}</span>
                         <strong>{item.count}</strong>
@@ -289,14 +366,19 @@ function AdminDashboard() {
                           }}
                         />
                       </div>
+
                     </div>
                   );
                 })}
+
               </div>
             )}
+
           </div>
 
+          {/* Category Chart */}
           <div className="chart-card">
+
             <h2>Reports by Category</h2>
 
             {statsLoading ? (
@@ -305,13 +387,18 @@ function AdminDashboard() {
               <p>No category data available.</p>
             ) : (
               <div className="category-chart">
+
                 {statistics.categoryStats.map((item) => {
                   const percentage = total
                     ? (item.count / total) * 100
                     : 0;
 
                   return (
-                    <div className="chart-row" key={item._id}>
+                    <div
+                      className="chart-row"
+                      key={item._id}
+                    >
+
                       <div className="chart-label">
                         <span>{item._id}</span>
                         <strong>{item.count}</strong>
@@ -320,27 +407,46 @@ function AdminDashboard() {
                       <div className="chart-track">
                         <div
                           className="chart-fill category-fill"
-                          style={{ width: `${percentage}%` }}
+                          style={{
+                            width: `${percentage}%`
+                          }}
                         />
                       </div>
+
                     </div>
                   );
                 })}
+
               </div>
             )}
+
           </div>
+
         </section>
 
         {/* Search and Filters */}
         <section className="admin-filters">
+
           <div className="admin-search">
             <FaSearch />
+
             <input
               type="text"
               placeholder="Search reports..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+
+            {search && (
+              <button
+                type="button"
+                className="search-clear-btn"
+                aria-label="Clear search"
+                onClick={() => setSearch("")}
+              >
+                <FaTimes />
+              </button>
+            )}
           </div>
 
           <select
@@ -365,19 +471,34 @@ function AdminDashboard() {
             <option value="In Progress">In Progress</option>
             <option value="Resolved">Resolved</option>
           </select>
+
+          <button
+            type="button"
+            className="clear-filters-btn"
+            onClick={handleClearFilters}
+          >
+            Clear Filters
+          </button>
+
         </section>
 
         {/* Reports Table */}
         <section className="admin-table-card">
-          <h2>Citizen Reports ({reports.length})</h2>
+
+          <h2>
+            Citizen Reports ({reports.length})
+          </h2>
 
           {loading ? (
             <p>Loading reports...</p>
           ) : reports.length === 0 ? (
             <p>No reports found.</p>
           ) : (
+
             <div className="admin-table-wrapper">
+
               <table className="admin-table">
+
                 <thead>
                   <tr>
                     <th>Issue</th>
@@ -390,11 +511,19 @@ function AdminDashboard() {
                 </thead>
 
                 <tbody>
+
                   {reports.map((report) => (
+
                     <tr key={report._id}>
+
                       <td>
-                        <strong>{report.title}</strong>
-                        <small>{report.description}</small>
+                        <strong>
+                          {report.title || "Untitled Report"}
+                        </strong>
+
+                        <small>
+                          {report.description}
+                        </small>
 
                         {report.imageUrl && (
                           <a
@@ -414,6 +543,7 @@ function AdminDashboard() {
                       </td>
 
                       <td>{report.priority}</td>
+
                       <td>{report.status}</td>
 
                       <td>
@@ -431,14 +561,23 @@ function AdminDashboard() {
                           <option value="Resolved">Resolved</option>
                         </select>
                       </td>
+
                     </tr>
+
                   ))}
+
                 </tbody>
+
               </table>
+
             </div>
+
           )}
+
         </section>
+
       </main>
+
     </div>
   );
 }
