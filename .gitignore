@@ -12,3 +12,11 @@ __pycache__/
 *.pyc
 
 .DS_Store
+
+# CivicInfra-AI - AI datasets and training files
+ai-service/datasets/
+ai-service/runs/
+ai-service/*.pt
+
+# Python cache
+*.pyo
