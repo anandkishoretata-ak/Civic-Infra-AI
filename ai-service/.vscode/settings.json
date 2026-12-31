@@ -1,0 +1,7 @@
+
+{
+    "python.defaultInterpreterPath": "C:\\Users\\anand\\OneDrive\\Desktop\\Finalyear_project\\CivicInfra-AI\\ai-service\\venv\\Scripts\\python.exe",
+    "python.analysis.extraPaths": [
+        "C:\\Users\\anand\\OneDrive\\Desktop\\Finalyear_project\\CivicInfra-AI\\ai-service\\venv\\Lib\\site-packages"
+    ]
+}
