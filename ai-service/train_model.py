@@ -7,41 +7,54 @@ import torch
 BASE_DIR = Path(__file__).resolve().parent
 DATA_YAML = BASE_DIR / "datasets" / "RDD2022_YOLO_CLEAN" / "data.yaml"
 
+# Training configuration
+EPOCHS = 5
+IMAGE_SIZE = 416
+BATCH_SIZE = 2
+RUN_NAME = "civicinfra_day19_training"
+
 # Check dataset configuration
 if not DATA_YAML.exists():
-    raise FileNotFoundError(f"Dataset configuration not found: {DATA_YAML}")
+    raise FileNotFoundError(
+        f"Dataset configuration not found: {DATA_YAML}"
+    )
 
-print("CivicInfra-AI - YOLOv8 Training")
+print("CivicInfra-AI - Day 19 Training")
 print("--------------------------------")
 print("Dataset:", DATA_YAML)
+print("Epochs:", EPOCHS)
+print("Image size:", IMAGE_SIZE)
+print("Batch size:", BATCH_SIZE)
 print("Device: CPU")
 print("CUDA available:", torch.cuda.is_available())
 
 # Load pretrained YOLOv8 Nano model
 model = YOLO("yolov8n.pt")
 
-print("\nStarting one-epoch training test...")
+print("\nStarting Day 19 training experiment...")
 
-# CPU-friendly test configuration
+# Train model
 results = model.train(
     data=str(DATA_YAML),
-    epochs=1,
-    imgsz=416,
-    batch=2,
+    epochs=EPOCHS,
+    imgsz=IMAGE_SIZE,
+    batch=BATCH_SIZE,
     device="cpu",
     workers=0,
     project=str(BASE_DIR / "runs"),
-    name="civicinfra_day16_test",
-    exist_ok=True,
+    name=RUN_NAME,
+    exist_ok=False,
     cache=False,
     plots=True,
-    verbose=True
+    patience=7,
+    verbose=True,
+    seed=42
 )
 
-print("\nTraining test completed!")
-print("Check the training results inside:")
-print(BASE_DIR / "runs" / "civicinfra_day16_test")
+print("\nDay 19 training completed!")
 
-print("\nBest model location:")
-print(BASE_DIR / "runs" / "civicinfra_day16_test" / "weights" / "best.pt")
+RUN_DIR = BASE_DIR / "runs" / RUN_NAME
 
+print("Results folder:", RUN_DIR)
+print("Best model:", RUN_DIR / "weights" / "best.pt")
+print("Last model:", RUN_DIR / "weights" / "last.pt")
